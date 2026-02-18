@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Circuit Sandbox Demo</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --grid:#e9e9e9;
+      --line:#111;
+      --ui:#f6f6f6;
+      --ui2:#efefef;
+      --green:#22c55e;
+      --red:#ef4444;
+      --text:#111;
+    }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display:flex;
+      height:100vh;
+      overflow:hidden;
+    }
+    .left{
+      width:320px;
+      background: linear-gradient(#fafafa, #f2f2f2);
+      border-right:1px solid #ddd;
+      padding:14px;
+      box-sizing:border-box;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .title{
+      font-weight:800;
+      letter-spacing:.2px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+    }
+    .badge{
+      font-size:12px;
+      padding:3px 8px;
+      border-radius:999px;
+      background: var(--ui2);
+      border:1px solid #ddd;
+    }
+    .panel{
+      background: var(--ui);
+      border:1px solid #ddd;
+      border-radius:12px;
+      padding:10px;
+    }
+    .toolbar{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:8px;
+    }
+    button{
+      border:1px solid #ddd;
+      background:#fff;
+      border-radius:10px;
+      padding:10px 10px;
+      cursor:pointer;
+      font-weight:650;
+      transition: transform .02s ease;
+      text-align:left;
+      line-height:1.1;
+      user-select:none;
+    }
+    button:active{ transform: translateY(1px); }
+    button.selected{
+      outline:2px solid #111;
+      border-color:#111;
+    }
+    .hint{
+      font-size:13px;
+      line-height:1.35;
+      white-space:pre-wrap;
+    }
+    .row{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+      font-size:12px;
+      color:#333;
+    }
+    kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size:11px;
+      background:#fff;
+      border:1px solid #ddd;
+      border-bottom-width:2px;
+      padding:2px 6px;
+      border-radius:6px;
+    }
+    .canvasWrap{
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      min-width:0;
+    }
+    .topbar{
+      padding:10px 12px;
+      border-bottom:1px solid #ddd;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      background:#fff;
+    }
+    .topbar .status{
+      font-weight:800;
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+    .dot{
+      width:10px;height:10px;border-radius:50%;
+      background:#bbb;border:1px solid #aaa;
+    }
+    .dot.success{ background: var(--green); border-color:#138a3d; }
+    .dot.warn{ background: #f59e0b; border-color:#b45309; }
+    .dot.bad{ background: var(--red); border-color:#991b1b; }
+    #c{
+      flex:1;
+      display:block;
+      width:100%;
+      height:100%;
+      background:#fff;
+      cursor:crosshair;
+    }
+    .small{
+      font-size:12px;color:#444;
+    }
+    .footer{
+      font-size:12px;
+      color:#444;
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .sep{ color:#aaa; }
+  </style>
+</head>
+<body>
+  <aside class="left">
+    <div class="title">
+      <div>🧪 Circuit Sandbox</div>
+      <div class="badge">demo</div>
+    </div>
+
+    <div class="panel">
+      <div style="font-weight:800;margin-bottom:8px;">Place components</div>
+      <div class="toolbar">
+        <button id="tool-wire-straight" data-tool="wireStraight">Wire — straight<br><span class="small">ports: opposite</span></button>
+        <button id="tool-wire-corner" data-tool="wireCorner">Wire — corner<br><span class="small">ports: adjacent</span></button>
+        <button id="tool-battery" data-tool="battery">Battery<br><span class="small">has + and −</span></button>
+        <button id="tool-switch" data-tool="switch">Switch<br><span class="small">toggle on/off</span></button>
+        <button id="tool-light" data-tool="light">Light / LED<br><span class="small">glows when powered</span></button>
+        <button id="tool-resistor" data-tool="resistor">Resistor (load)<br><span class="small">prevents “short”</span></button>
+        <button id="tool-eraser" data-tool="eraser">Eraser<br><span class="small">remove cell</span></button>
+        <button id="tool-rotate" data-tool="rotate">Rotate tool<br><span class="small">click to rotate</span></button>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <span><kbd>Click</kbd> place</span><span class="sep">•</span>
+        <span><kbd>Right-click</kbd> toggle / rotate</span><span class="sep">•</span>
+        <span><kbd>R</kbd> rotate</span><span class="sep">•</span>
+        <span><kbd>Space</kbd> toggle switch</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div style="font-weight:800;margin-bottom:6px;">Hints</div>
+      <div id="hint" class="hint">Place a battery, wires, and a light. Close the loop to power it.</div>
+    </div>
+
+    <div class="panel">
+      <div style="font-weight:800;margin-bottom:6px;">Sandbox rules</div>
+      <div class="row">
+        <label style="display:flex;gap:8px;align-items:center;">
+          <input id="allowShort" type="checkbox" checked />
+          Allow short circuits (sandbox)
+        </label>
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <button id="clear" style="grid-column:1 / -1;">Clear board</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="canvasWrap">
+    <div class="topbar">
+      <div class="status">
+        <span id="dot" class="dot"></span>
+        <span id="statusText">OPEN LOOP</span>
+      </div>
+      <div class="footer">
+        <span><b>Goal vibe:</b> build loops + see flow</span>
+        <span class="sep">•</span>
+        <span><b>Tip:</b> right-click a switch to toggle</span>
+      </div>
+    </div>
+    <canvas id="c"></canvas>
+  </main>
+
+<script>
+(() => {
+  // ====== Grid + rendering config ======
+  const GRID_W = 18;
+  const GRID_H = 10;
+  const CELL = 64; // pixel size
+  const PADDING = 18;
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  function resizeCanvas() {
+    // Fit canvas to available space while keeping crisp pixels
+    const rect = canvas.getBoundingClientRect();
+    canvas.width  = Math.floor(rect.width  * devicePixelRatio);
+    canvas.height = Math.floor(rect.height * devicePixelRatio);
+    ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  }
+  window.addEventListener('resize', () => { resizeCanvas(); draw(); });
+
+  // ====== Tools / UI ======
+  const hintEl = document.getElementById('hint');
+  const dotEl = document.getElementById('dot');
+  const statusEl = document.getElementById('statusText');
+  const allowShortEl = document.getElementById('allowShort');
+
+  const tools = [
+    'wireStraight','wireCorner','battery','switch','light','resistor','eraser','rotate'
+  ];
+  let currentTool = 'wireStraight';
+
+  function selectTool(t) {
+    currentTool = t;
+    for (const id of tools) {
+      const btn = document.querySelector(`[data-tool="${id}"]`);
+      if (btn) btn.classList.toggle('selected', id === t);
+    }
+  }
+  document.querySelectorAll('button[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+  });
+  selectTool(currentTool);
+
+  document.getElementById('clear').addEventListener('click', () => {
+    for (let y=0;y<GRID_H;y++) for (let x=0;x<GRID_W;x++) grid[y][x] = null;
+    solveAndUpdate();
+  });
+
+  // ====== Component model ======
+  // Each cell: { type, rot, state }
+  // rot = 0,1,2,3 (90° steps). state: switch on/off etc.
+  const grid = Array.from({length: GRID_H}, () => Array(GRID_W).fill(null));
+
+  const DIRS = ['N','E','S','W'];
+  const dxy = { N:[0,-1], E:[1,0], S:[0,1], W:[-1,0] };
+  const opp = { N:'S', E:'W', S:'N', W:'E' };
+
+  function rotDir(dir, rot) {
+    const i = DIRS.indexOf(dir);
+    return DIRS[(i + rot) & 3];
+  }
+
+  // Returns an array of internal conductive pairs: [ ['N','E'], ... ] AFTER rotation & state
+  function internalConnections(cell) {
+    if (!cell) return [];
+    const t = cell.type;
+    const r = cell.rot & 3;
+
+    // Base connections at rot=0:
+    // wireStraight: W<->E
+    // wireCorner: N<->E
+    // battery: W<->E (conductive), but has polarity (+ on W at rot=0)
+    // switch: W<->E when on; none when off
+    // light/resistor: W<->E (treated as load)
+    let pairs = [];
+    if (t === 'wireStraight') pairs = [['W','E']];
+    else if (t === 'wireCorner') pairs = [['N','E']];
+    else if (t === 'battery') pairs = [['W','E']];
+    else if (t === 'switch') pairs = (cell.state?.on ? [['W','E']] : []);
+    else if (t === 'light') pairs = [['W','E']];
+    else if (t === 'resistor') pairs = [['W','E']];
+    else pairs = [];
+
+    // Apply rotation
+    return pairs.map(([a,b]) => [rotDir(a,r), rotDir(b,r)]);
+  }
+
+  function portsPresent(cell) {
+    const conns = internalConnections(cell);
+    const set = new Set();
+    for (const [a,b] of conns) { set.add(a); set.add(b); }
+    // For battery we still want ports even if connection exists (it does).
+    return set;
+  }
+
+  function isLoad(cell) {
+    return cell && (cell.type === 'light' || cell.type === 'resistor');
+  }
+
+  function batteryPolarity(cell) {
+    // At rot=0: + on W, - on E
+    // Rotate accordingly.
+    if (!cell || cell.type !== 'battery') return null;
+    const r = cell.rot & 3;
+    const pos = rotDir('W', r);
+    const neg = rotDir('E', r);
+    return { pos, neg };
+  }
+
+  // ====== Graph build for solver ======
+  // Node key = `${x},${y},${dir}`
+  function nodeKey(x,y,dir){ return `${x},${y},${dir}`; }
+
+  function inBounds(x,y){ return x>=0 && y>=0 && x<GRID_W && y<GRID_H; }
+
+  function buildGraph() {
+    const adj = new Map(); // key -> Set(keys)
+    function addEdge(a,b){
+      if (!adj.has(a)) adj.set(a, new Set());
+      if (!adj.has(b)) adj.set(b, new Set());
+      adj.get(a).add(b);
+      adj.get(b).add(a);
+    }
+
+    for (let y=0;y<GRID_H;y++){
+      for (let x=0;x<GRID_W;x++){
+        const cell = grid[y][x];
+        if (!cell) continue;
+
+        // Internal edges
+        for (const [a,b] of internalConnections(cell)) {
+          addEdge(nodeKey(x,y,a), nodeKey(x,y,b));
+        }
+
+        // External edges to neighbors when ports face each other
+        const ports = portsPresent(cell);
+        for (const dir of ports) {
+          const [dx,dy] = dxy[dir];
+          const nx = x + dx, ny = y + dy;
+          if (!inBounds(nx,ny)) continue;
+          const ncell = grid[ny][nx];
+          if (!ncell) continue;
+          const nports = portsPresent(ncell);
+          if (nports.has(opp[dir])) {
+            addEdge(nodeKey(x,y,dir), nodeKey(nx,ny,opp[dir]));
+          }
+        }
+      }
+    }
+    return adj;
+  }
+
+  function bfs(adj, startKey) {
+    const q = [startKey];
+    const seen = new Set([startKey]);
+    const parent = new Map();
+    while (q.length){
+      const k = q.shift();
+      const ns = adj.get(k);
+      if (!ns) continue;
+      for (const nk of ns){
+        if (!seen.has(nk)){
+          seen.add(nk);
+          parent.set(nk, k);
+          q.push(nk);
+        }
+      }
+    }
+    return { seen, parent };
+  }
+
+  function reconstructPath(parent, endKey) {
+    const path = [];
+    let cur = endKey;
+    while (cur != null) {
+      path.push(cur);
+      cur = parent.get(cur) ?? null;
+    }
+    return path.reverse();
+  }
+
+  // ====== Solver results ======
+  let energized = new Set(); // energized node keys
+  let flowEdges = []; // pairs of node keys (for drawing arrows)
+  let lightsOn = new Set(); // "x,y"
+  let shortCircuit = false;
+  let closedLoop = false;
+  let hasBattery = false;
+
+  function solve() {
+    energized = new Set();
+    flowEdges = [];
+    lightsOn = new Set();
+    shortCircuit = false;
+    closedLoop = false;
+    hasBattery = false;
+
+    const adj = buildGraph();
+
+    // Find first battery (demo keeps it simple).
+    let bx=-1, by=-1, bcell=null;
+    for (let y=0;y<GRID_H;y++){
+      for (let x=0;x<GRID_W;x++){
+        if (grid[y][x]?.type === 'battery') { bx=x; by=y; bcell=grid[y][x]; break; }
+      }
+      if (bcell) break;
+    }
+    if (!bcell) return { msg: "No battery yet. Place a Battery to start." };
+    hasBattery = true;
+
+    const pol = batteryPolarity(bcell);
+    const start = nodeKey(bx,by,pol.pos);
+    const target = nodeKey(bx,by,pol.neg);
+
+    const { seen, parent } = bfs(adj, start);
+    energized = new Set(seen);
+
+    if (!seen.has(target)) {
+      // Not a closed loop
+      // Provide a slightly smarter hint: if there is a switch that's off on the reachable frontier.
+      let offSwitchNearby = false;
+      for (let y=0;y<GRID_H;y++){
+        for (let x=0;x<GRID_W;x++){
+          const c = grid[y][x];
+          if (c?.type === 'switch' && !c.state?.on) {
+            // if any of its ports are adjacent to energized ports, suggest it
+            const ports = ['W','E'].map(d => rotDir(d, c.rot & 3));
+            for (const p of ports) {
+              const nk = nodeKey(x,y,p);
+              const ns = adj.get(nk);
+              // If the node exists and has any energized neighbor, it's “in the area”
+              if (ns && [...ns].some(z => energized.has(z))) offSwitchNearby = true;
+            }
+          }
+        }
+      }
+      return {
+        msg: offSwitchNearby
+          ? "Open loop: there’s a switch nearby that is OFF. Toggle it on, or complete the wiring to reach battery −."
+          : "Open loop: no path from battery + to battery −. Check missing wires, gaps, or switch state."
+      };
+    }
+
+    closedLoop = true;
+
+    // Reconstruct one successful path (for flow arrows)
+    const path = reconstructPath(parent, target);
+    for (let i=0;i<path.length-1;i++){
+      flowEdges.push([path[i], path[i+1]]);
+    }
+
+    // Light on if its ports are energized (simple rule)
+    let anyLoad = false;
+    for (let y=0;y<GRID_H;y++){
+      for (let x=0;x<GRID_W;x++){
+        const c = grid[y][x];
+        if (!c) continue;
+        if (isLoad(c)) {
+          anyLoad = true;
+          const ports = ['W','E'].map(d => rotDir(d, c.rot & 3));
+          const k1 = nodeKey(x,y,ports[0]);
+          const k2 = nodeKey(x,y,ports[1]);
+          if (energized.has(k1) && energized.has(k2)) {
+            if (c.type === 'light') lightsOn.add(`${x},${y}`);
+          }
+        }
+      }
+    }
+
+    if (!anyLoad) {
+      shortCircuit = true;
+      if (!allowShortEl.checked) {
+        return { msg: "Illegal circuit: short across the battery (no load). Add a Light or Resistor, or enable sandbox shorts." };
+      } else {
+        return { msg: "⚠️ Short circuit (sandbox allowed): loop is closed but there’s no load. Add a Light/Resistor to make it meaningful." };
+      }
+    }
+
+    if (lightsOn.size > 0) {
+      return { msg: "SUCCESS: closed loop found. The light is powered. Try adding a switch to control it." };
+    }
+    return { msg: "Closed loop found, but no Light is in the energized loop. Place a Light in the path." };
+  }
+
+  function setStatus(kind, text) {
+    dotEl.className = 'dot ' + (kind || '');
+    statusEl.textContent = text;
+  }
+
+  function solveAndUpdate() {
+    const res = solve();
+    hintEl.textContent = res.msg;
+
+    if (!hasBattery) setStatus('', 'NO BATTERY');
+    else if (shortCircuit && !allowShortEl.checked) setStatus('bad', 'SHORT (BLOCKED)');
+    else if (shortCircuit && allowShortEl.checked) setStatus('warn', 'SHORT (SANDBOX)');
+    else if (closedLoop && lightsOn.size > 0) setStatus('success', 'SUCCESS!');
+    else if (closedLoop) setStatus('warn', 'CLOSED LOOP');
+    else setStatus('', 'OPEN LOOP');
+
+    draw();
+  }
+
+  allowShortEl.addEventListener('change', solveAndUpdate);
+
+  // ====== Interaction (place/remove/rotate/toggle) ======
+  function canvasToCell(px, py) {
+    const x = Math.floor((px - PADDING) / CELL);
+    const y = Math.floor((py - PADDING) / CELL);
+    if (!inBounds(x,y)) return null;
+    return { x, y };
+  }
+
+  function placeCell(x,y, tool) {
+    if (tool === 'eraser') { grid[y][x] = null; return; }
+    if (tool === 'rotate') {
+      if (grid[y][x]) grid[y][x].rot = ((grid[y][x].rot ?? 0) + 1) & 3;
+      return;
+    }
+
+    const existing = grid[y][x];
+    if (existing && existing.type === tool) {
+      // Same tool: rotate as quick behavior
+      existing.rot = ((existing.rot ?? 0) + 1) & 3;
+      return;
+    }
+
+    if (tool === 'switch') {
+      grid[y][x] = { type:'switch', rot:0, state:{ on:true } };
+      return;
+    }
+    if (tool === 'battery') {
+      grid[y][x] = { type:'battery', rot:0, state:{} };
+      return;
+    }
+    if (tool === 'light') {
+      grid[y][x] = { type:'light', rot:0, state:{} };
+      return;
+    }
+    if (tool === 'resistor') {
+      grid[y][x] = { type:'resistor', rot:0, state:{} };
+      return;
+    }
+    if (tool === 'wireStraight') {
+      grid[y][x] = { type:'wireStraight', rot:0, state:{} };
+      return;
+    }
+    if (tool === 'wireCorner') {
+      grid[y][x] = { type:'wireCorner', rot:0, state:{} };
+      return;
+    }
+  }
+
+  function toggleSwitchAt(x,y) {
+    const c = grid[y][x];
+    if (c?.type === 'switch') c.state.on = !c.state.on;
+  }
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const cell = canvasToCell(px,py);
+    if (!cell) return;
+
+    const {x,y} = cell;
+
+    if (e.button === 2) {
+      // Right click: toggle switch if switch, else rotate
+      if (grid[y][x]?.type === 'switch') toggleSwitchAt(x,y);
+      else if (grid[y][x]) grid[y][x].rot = ((grid[y][x].rot ?? 0) + 1) & 3;
+      solveAndUpdate();
+      return;
+    }
+
+    placeCell(x,y,currentTool);
+    solveAndUpdate();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'r') {
+      currentTool = 'rotate';
+      selectTool('rotate');
+    }
+    if (e.key === 'Escape') {
+      selectTool('wireStraight');
+    }
+    if (e.key === ' ') {
+      // Toggle all switches (simple demo)
+      e.preventDefault();
+      for (let y=0;y<GRID_H;y++) for (let x=0;x<GRID_W;x++) {
+        if (grid[y][x]?.type === 'switch') grid[y][x].state.on = !grid[y][x].state.on;
+      }
+      solveAndUpdate();
+    }
+  });
+
+  // ====== Drawing ======
+  function cellCenter(x,y){
+    return [PADDING + x*CELL + CELL/2, PADDING + y*CELL + CELL/2];
+  }
+  function portPoint(x,y,dir){
+    const [cx,cy] = cellCenter(x,y);
+    const s = CELL/2 - 10;
+    if (dir==='N') return [cx, cy - s];
+    if (dir==='S') return [cx, cy + s];
+    if (dir==='E') return [cx + s, cy];
+    return [cx - s, cy];
+  }
+
+  function drawGrid(){
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#e9e9e9';
+    for (let x=0;x<=GRID_W;x++){
+      const px = PADDING + x*CELL;
+      ctx.beginPath();
+      ctx.moveTo(px, PADDING);
+      ctx.lineTo(px, PADDING + GRID_H*CELL);
+      ctx.stroke();
+    }
+    for (let y=0;y<=GRID_H;y++){
+      const py = PADDING + y*CELL;
+      ctx.beginPath();
+      ctx.moveTo(PADDING, py);
+      ctx.lineTo(PADDING + GRID_W*CELL, py);
+      ctx.stroke();
+    }
+  }
+
+  function drawComponent(x,y,cell){
+    const [cx,cy] = cellCenter(x,y);
+    const r = cell.rot & 3;
+
+    // helper: draw thick black wire between two ports
+    function thickWire(a,b, energizedEdge=false){
+      const [ax,ay] = portPoint(x,y,a);
+      const [bx,by] = portPoint(x,y,b);
+      ctx.lineCap = 'round';
+
+      // base wire
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#111';
+      ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+
+      // energized overlay
+      if (energizedEdge){
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--green').trim();
+        ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+      }
+    }
+
+    // Determine energized edges inside the cell:
+    const pairs = internalConnections(cell);
+    const energizedPairs = new Set();
+    for (const [a,b] of pairs) {
+      const k1 = nodeKey(x,y,a), k2 = nodeKey(x,y,b);
+      if (energized.has(k1) && energized.has(k2) && closedLoop) energizedPairs.add(`${a}-${b}`);
+    }
+
+    // Draw base wires for all internal connections
+    for (const [a,b] of pairs) {
+      const key = energizedPairs.has(`${a}-${b}`) || energizedPairs.has(`${b}-${a}`);
+      thickWire(a,b, key);
+    }
+
+    // Draw component-specific visuals (battery/switch/light/resistor)
+    if (cell.type === 'battery') {
+      // simple battery box with + and -
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate((Math.PI/2)*r);
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 4;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.roundRect(-22,-16,44,32,8);
+      ctx.fill(); ctx.stroke();
+
+      ctx.font = '14px system-ui';
+      ctx.fillStyle = '#111';
+      ctx.fillText('+', -14, 6);
+      ctx.fillText('−', 6, 6);
+      ctx.restore();
+    }
+
+    if (cell.type === 'switch') {
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate((Math.PI/2)*r);
+
+      // draw a little lever
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+
+      const on = !!cell.state?.on;
+      // fixed contact
+      ctx.beginPath();
+      ctx.moveTo(-18, 10);
+      ctx.lineTo(-18, 10);
+      ctx.stroke();
+
+      // lever
+      ctx.beginPath();
+      ctx.moveTo(-18, 10);
+      ctx.lineTo(on ? 18 : 6, on ? 10 : -12);
+      ctx.stroke();
+
+      // open contact
+      ctx.beginPath();
+      ctx.arc(18, 10, 4, 0, Math.PI*2);
+      ctx.fillStyle = '#111';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    if (cell.type === 'resistor') {
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate((Math.PI/2)*r);
+
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      // zigzag
+      const x0=-16, y0=0;
+      ctx.moveTo(x0, y0);
+      let px=x0, py=y0;
+      for (let i=0;i<6;i++){
+        px += 6;
+        py = (i%2===0) ? -8 : 8;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(20, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (cell.type === 'light') {
+      const on = lightsOn.has(`${x},${y}`) && closedLoop;
+      // red glow
+      if (on) {
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 26, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+
+        // little rays
+        ctx.save();
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+        ctx.lineWidth = 3;
+        for (let i=0;i<10;i++){
+          const a = (i/10)*Math.PI*2;
+          const r1=30, r2=36;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a)*r1, cy + Math.sin(a)*r1);
+          ctx.lineTo(cx + Math.cos(a)*r2, cy + Math.sin(a)*r2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // bulb icon
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.strokeStyle = '#111';
+      ctx.fillStyle = on ? getComputedStyle(document.documentElement).getPropertyValue('--red').trim() : '#fff';
+      ctx.lineWidth = 4;
+
+      ctx.beginPath();
+      ctx.arc(0, -6, 14, Math.PI, 0, false);
+      ctx.lineTo(14, 10);
+      ctx.lineTo(-14, 10);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // filament squiggle
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.bezierCurveTo(-2,-4, 2,4, 6,0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  function drawFlowArrows() {
+    if (!closedLoop) return;
+    // draw arrows along flowEdges (the reconstructed successful path)
+    ctx.save();
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--green').trim();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = 2;
+
+    function parseKey(k){
+      const [x,y,dir] = k.split(',');
+      return { x:+x, y:+y, dir };
+    }
+
+    for (const [a,b] of flowEdges) {
+      const A = parseKey(a), B = parseKey(b);
+
+      // Map node to point in world
+      const [ax,ay] = portPoint(A.x,A.y,A.dir);
+      const [bx,by] = portPoint(B.x,B.y,B.dir);
+
+      // Arrow at mid
+      const mx = (ax+bx)/2, my=(ay+by)/2;
+      const ang = Math.atan2(by-ay, bx-ax);
+      const len = 10;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx - Math.cos(ang-0.4)*len, my - Math.sin(ang-0.4)*len);
+      ctx.lineTo(mx - Math.cos(ang+0.4)*len, my - Math.sin(ang+0.4)*len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    resizeCanvas();
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawGrid();
+
+    // draw board boundary (like your sketch)
+    ctx.save();
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(PADDING, PADDING, GRID_W*CELL, GRID_H*CELL);
+    ctx.restore();
+
+    // draw components
+    for (let y=0;y<GRID_H;y++){
+      for (let x=0;x<GRID_W;x++){
+        const cell = grid[y][x];
+        if (cell) drawComponent(x,y,cell);
+      }
+    }
+
+    // draw arrows after components
+    drawFlowArrows();
+  }
+
+  // polyfill for roundRect (older browsers)
+  if (!CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+      r = Math.min(r, w/2, h/2);
+      this.beginPath();
+      this.moveTo(x+r,y);
+      this.arcTo(x+w,y, x+w,y+h, r);
+      this.arcTo(x+w,y+h, x,y+h, r);
+      this.arcTo(x,y+h, x,y, r);
+      this.arcTo(x,y, x+w,y, r);
+      this.closePath();
+      return this;
+    };
+  }
+
+  // ====== Start with a tiny prefill similar to your sketch ======
+  // Battery left, light bottom-mid, wires around, switch gap.
+  function prefill() {
+    const by = 3;
+    grid[by][1] = { type:'battery', rot:0, state:{} };
+
+    // rectangle loop (top, right, bottom, left)
+    for (let x=2;x<=15;x++) grid[2][x] = { type:'wireStraight', rot:0, state:{} };
+    for (let x=2;x<=15;x++) grid[7][x] = { type:'wireStraight', rot:0, state:{} };
+    for (let y=3;y<=6;y++) grid[y][15] = { type:'wireStraight', rot:1, state:{} };
+    for (let y=3;y<=6;y++) grid[y][2]  = { type:'wireStraight', rot:1, state:{} };
+
+    // corners
+    grid[2][2]  = { type:'wireCorner', rot:2, state:{} }; // connects W<->S after rot
+    grid[2][15] = { type:'wireCorner', rot:1, state:{} }; // connects N<->W after rot
+    grid[7][15] = { type:'wireCorner', rot:0, state:{} }; // connects N<->E
+    grid[7][2]  = { type:'wireCorner', rot:3, state:{} }; // connects E<->S after rot
+
+    // connect battery to left wall
+    grid[by][2] = { type:'wireStraight', rot:0, state:{} };
+
+    // Put a switch on the top line (like your two switches concept)
+    grid[2][7] = { type:'switch', rot:0, state:{ on:false } };
+
+    // Put a light on bottom line
+    grid[7][8] = { type:'light', rot:0, state:{} };
+
+    // Ensure continuity through bottom row where light sits
+    grid[7][7] = { type:'wireStraight', rot:0, state:{} };
+    grid[7][9] = { type:'wireStraight', rot:0, state:{} };
+  }
+
+  prefill();
+  solveAndUpdate();
+})();
+</script>
+</body>
+</html>
